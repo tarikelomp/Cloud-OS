@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mini-OS estilo Windows 11 4D</title>
+  <style>
+    :root{--taskbar-height:50px;--accent:#3b82f6}
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, sans-serif;background:#0f172a}
+    .desktop{height:100%;overflow:hidden;position:relative;
+      background:radial-gradient(circle at 30% 30%, #0b1e2f, #0f172a 60%),
+                  linear-gradient(135deg, rgba(59,130,246,0.15), rgba(147,51,234,0.15)),
+                  url('https://raw.githubusercontent.com/microsoft/Windows-devices/main/windows11-dark-wallpaper.jpg') no-repeat center/cover;
+      transform-style: preserve-3d;}
+    .desktop::before {content:'';position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.25);backdrop-filter: blur(15px);transform: translateZ(0);}
+    .icons{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:12px;z-index:2}
+    .icon{width:72px;text-align:center;color:#cbd5e1;cursor:pointer}
+    .icon .box{width:72px;height:72px;border-radius:12px;background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;transition:0.2s}
+    .icon:hover .box{background:rgba(59,130,246,0.3);transform:scale(1.1)}
+    .taskbar{position:absolute;left:0;right:0;bottom:0;height:var(--taskbar-height);background:rgba(255,255,255,0.08);backdrop-filter:blur(12px);display:flex;align-items:center;padding:0 20px;justify-content:space-between;box-shadow:0 10px 20px rgba(0,0,0,0.4);border-radius:12px 12px 0 0;z-index:2;}
+    .task-segment{display:flex;align-items:center;gap:12px;}
+    .task-left{justify-content:flex-start;}
+    .task-center{justify-content:center;flex:1;gap:16px;}
+    .task-right{justify-content:flex-end;gap:10px;color:#cbd5e1;}
+    .start{width:40px;height:40px;border-radius:10px;background:linear-gradient(180deg,var(--accent),#2563eb);display:flex;align-items:center;justify-content:center;color:white;cursor:pointer;transition:0.2s;position:relative;z-index:3}
+    .start:hover{transform:scale(1.1)}
+
+    /* Menu Inicio */
+    .start-menu{position:absolute;bottom:var(--taskbar-height);left:20px;width:360px;height:480px;background:rgba(255,255,255,0.08);backdrop-filter:blur(18px);border-radius:12px;box-shadow:0 15px 40px rgba(0,0,0,0.5);display:none;flex-direction:column;color:white;overflow:hidden;z-index:10;transform:translateY(10px);transition:all 0.3s ease;}
+    .start-menu.active{display:flex;transform:translateY(0);}
+    .menu-search{padding:10px;margin:10px;background:rgba(255,255,255,0.05);border-radius:8px;display:flex;align-items:center;gap:6px}
+    .menu-search input{flex:1;padding:6px 8px;background:transparent;border:none;color:white;font-size:16px;outline:none}
+    .menu-section{padding:10px;display:flex;flex-wrap:wrap;gap:10px}
+    .menu-item{width:60px;text-align:center;cursor:pointer;transition:0.2s}
+    .menu-item .icon{width:48px;height:48px;border-radius:8px;background:rgba(255,255,255,0.05);display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+    .menu-item:hover .icon{background:rgba(59,130,246,0.3);transform:scale(1.1)}
+
+    .window{position:absolute;width:420px;height:280px;background:rgba(255,255,255,0.08);backdrop-filter:blur(12px);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.5);overflow:hidden;display:flex;flex-direction:column;color:white;transform: translateZ(0);}
+    .titlebar{background:rgba(255,255,255,0.12);padding:8px 10px;display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(255,255,255,0.1)}
+    .title{flex:1;font-weight:700}
+    .controls{display:flex;gap:6px}
+    .btn{width:28px;height:22px;border-radius:6px;background:rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:0.2s}
+    .btn:hover{background:rgba(59,130,246,0.3)}
+    .content{padding:12px;flex:1;overflow:auto}
+  </style>
+</head>
+<body>
+  <div class="desktop" id="desktop">
+    <div class="icons">
+      <div class="icon" data-app="notepad"><div class="box">N</div><div>Bloc</div></div>
+      <div class="icon" data-app="calc"><div class="box">C</div><div>Calc</div></div>
+      <div class="icon" data-app="files"><div class="box">F</div><div>Arxius</div></div>
+    </div>
+
+    <div id="windows"></div>
+
+    <div class="start-menu" id="startMenu">
+      <div class="menu-search"><input type="text" placeholder="Buscar aplicaciones..."></div>
+      <div class="menu-section">
+        <div class="menu-item" data-app="notepad"><div class="icon">N</div>Bloc</div>
+        <div class="menu-item" data-app="calc"><div class="icon">C</div>Calc</div>
+        <div class="menu-item" data-app="files"><div class="icon">F</div>Arxius</div>
+      </div>
+    </div>
+
+    <div class="taskbar">
+      <div class="task-segment task-left" id="widgets">
+        <div style="padding:6px 8px;cursor:pointer;background:rgba(255,255,255,0.1);border-radius:8px;">Widgets</div>
+      </div>
+      <div class="task-segment task-center" id="taskCenter">
+        <div class="start" id="startBtn">☰</div>
+        <div style="padding:6px 8px;cursor:pointer;background:rgba(255,255,255,0.05);border-radius:8px;" data-app="notepad">Bloc</div>
+        <div style="padding:6px 8px;cursor:pointer;background:rgba(255,255,255,0.05);border-radius:8px;" data-app="calc">Calc</div>
+        <div style="padding:6px 8px;cursor:pointer;background:rgba(255,255,255,0.05);border-radius:8px;" data-app="files">Arxius</div>
+      </div>
+      <div class="task-segment task-right" id="taskRight">
+        <div id="clock">12:00</div>
+        <div style="padding:4px 6px;background:rgba(255,255,255,0.05);border-radius:6px;cursor:pointer">🔋</div>
+        <div style="padding:4px 6px;background:rgba(255,255,255,0.05);border-radius:6px;cursor:pointer">🔊</div>
+        <div style="padding:4px 6px;background:rgba(255,255,255,0.05);border-radius:6px;cursor:pointer">📶</div>
+      </div>
+    </div>
+  </div>
+
+  <template id="win-template">
+    <div class="window">
+      <div class="titlebar drag-handle">
+        <div class="title">Títol</div>
+        <div class="controls">
+          <div class="btn minimize">—</div>
+          <div class="btn close">✕</div>
+        </div>
+      </div>
+      <div class="content">Contingut</div>
+    </div>
+  </template>
+
+  <script>
+    const windowsEl = document.getElementById('windows');
+    const template = document.getElementById('win-template');
+    let zIndexCounter = 2;
+    const appsState = {};
+
+    function openApp(id, title, contentBuilder){
+      if(appsState[id]){
+        appsState[id].win.style.display='flex';
+        appsState[id].win.style.zIndex=++zIndexCounter;
+        return;
+      }
+      const node = template.content.firstElementChild.cloneNode(true);
+      const win = node;
+      win.style.left=Math.max(40,Math.random()*200)+'px';
+      win.style.top=Math.max(40,Math.random()*100)+'px';
+      win.style.zIndex=++zIndexCounter;
+      win.querySelector('.title').textContent=title;
+      const content=win.querySelector('.content');
+      content.innerHTML='';
+      contentBuilder(content);
+      windowsEl.appendChild(win);
+
+      makeDraggable(win);
+      win.querySelector('.close').onclick=()=>{win.remove(); delete appsState[id];}
+      win.querySelector('.minimize').onclick=()=>{win.style.display='none';}
+      appsState[id]={win};
+    }
+
+    function makeDraggable(el){
+      const handle=el.querySelector('.drag-handle')||el;
+      let isDown=false,startX,startY,origX,origY;
+      handle.addEventListener('mousedown',e=>{isDown=true; startX=e.clientX; startY=e.clientY; origX=parseFloat(el.style.left)||0; origY=parseFloat(el.style.top)||0; el.style.zIndex=++zIndexCounter;});
+      document.addEventListener('mousemove',e=>{if(!isDown) return; el.style.left=(origX+(e.clientX-startX))+'px'; el.style.top=(origY+(e.clientY-startY))+'px';});
+      document.addEventListener('mouseup',()=>{isDown=false});
+    }
+
+    function initApps(){
+      document.querySelectorAll('.icons .icon').forEach(el=>{ el.addEventListener('dblclick',()=>{ launchApp(el.dataset.app); }); });
+      document.querySelectorAll('#taskCenter [data-app]').forEach(el=>{ el.addEventListener('click',()=>{ launchApp(el.dataset.app); }); });
+      document.querySelectorAll('.menu-item').forEach(el=>{ el.addEventListener('click',()=>{ launchApp(el.dataset.app); }); });
+    }
+
+    function launchApp(app){
+      if(app==='notepad') openApp('notepad','Bloc de notas',c=>{const ta=document.createElement('textarea');c.appendChild(ta);});
+      if(app==='calc') openApp('calc','Calculadora',c=>{const input=document.createElement('input');input.className='calc-input';input.value='0';c.appendChild(input);});
+      if(app==='files') openApp('files','Explorador',c=>{c.textContent='Aquí irían los archivos';});
+    }
+
+    initApps();
+
+    const startBtn = document.getElementById('startBtn');
+    const startMenu = document.getElementById('startMenu');
+    startBtn.addEventListener('click',()=>{ startMenu.classList.toggle('active'); });
+
+    function updateClock(){
+      const clock = document.getElementById('clock');
+      const now = new Date();
+      const hours = String(now.getHours()).padStart(2,'0');
+      const minutes = String(now.getMinutes()).padStart(2,'0');
+      clock.textContent = `${hours}:${minutes}`;
+    }
+    setInterval(updateClock,1000);
+    updateClock();
+  </script>
+</body>
+</html>
