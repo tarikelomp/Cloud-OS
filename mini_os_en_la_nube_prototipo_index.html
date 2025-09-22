@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mini-OS en la nube — Prototipo</title>
+  <style>
+    :root{--taskbar-height:48px;--accent:#3b82f6}
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, sans-serif;background:#013243}
+    /* Wallpaper */
+    .desktop{height:100%;background:linear-gradient(180deg,#0b3b4a 0%, #01282f 60%), radial-gradient(circle at 10% 10%, rgba(255,255,255,0.03), transparent 10%);overflow:hidden;position:relative}
+    .icons{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:12px}
+    .icon{width:72px;text-align:center;color:#dbeafe;cursor:pointer}
+    .icon .box{width:72px;height:72px;border-radius:12px;background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px}
+    .taskbar{position:absolute;left:0;right:0;bottom:0;height:var(--taskbar-height);background:rgba(2,6,23,0.6);backdrop-filter:blur(6px);display:flex;align-items:center;padding:6px 10px;gap:10px}
+    .start{width:36px;height:36px;border-radius:8px;background:linear-gradient(180deg,var(--accent),#2563eb);display:flex;align-items:center;justify-content:center;color:white;cursor:pointer}
+    .task-items{display:flex;gap:8px;align-items:center}
+    .clock{margin-left:auto;color:#c7f9ff;font-weight:600}
+
+    /* Windows */
+    .window{position:absolute;width:420px;height:280px;background:white;border-radius:8px;box-shadow:0 10px 30px rgba(2,6,23,0.5);overflow:hidden;display:flex;flex-direction:column}
+    .titlebar{background:linear-gradient(90deg,#f8fafc,#eef2ff);padding:8px 10px;display:flex;align-items:center;gap:8px}
+    .title{flex:1;font-weight:700}
+    .controls{display:flex;gap:6px}
+    .btn{width:28px;height:22px;border-radius:6px;background:#f3f4f6;display:flex;align-items:center;justify-content:center;cursor:pointer}
+    .content{padding:12px;flex:1;overflow:auto}
+
+    /* Notepad */
+    textarea{width:100%;height:100%;resize:none;border:1px solid #e5e7eb;padding:8px;border-radius:6px;font-family:monospace}
+
+    /* Simple styles for draggable hint */
+    .drag-handle{cursor:move}
+
+    /* small responsive */
+    @media (max-width:600px){.window{width:90%;height:60%}}
+  </style>
+</head>
+<body>
+  <div class="desktop" id="desktop">
+    <div class="icons">
+      <div class="icon" data-app="notepad">
+        <div class="box">N</div>
+        <div>Bloc</div>
+      </div>
+      <div class="icon" data-app="calc">
+        <div class="box">C</div>
+        <div>Calc</div>
+      </div>
+      <div class="icon" data-app="files">
+        <div class="box">F</div>
+        <div>Arxius</div>
+      </div>
+    </div>
+
+    <!-- Windows container -->
+    <div id="windows"></div>
+
+    <div class="taskbar">
+      <div class="start" id="startBtn">☰</div>
+      <div class="task-items" id="taskItems"></div>
+      <div class="clock" id="clock"></div>
+    </div>
+  </div>
+
+  <template id="win-template">
+    <div class="window">
+      <div class="titlebar drag-handle">
+        <div class="title">Títol</div>
+        <div class="controls">
+          <div class="btn minimize">—</div>
+          <div class="btn close">✕</div>
+        </div>
+      </div>
+      <div class="content">Contingut</div>
+    </div>
+  </template>
+
+  <script>
+    // Helpers
+    const desktop = document.getElementById('desktop');
+    const windowsEl = document.getElementById('windows');
+    const template = document.getElementById('win-template');
+    const taskItems = document.getElementById('taskItems');
+
+    let zIndexCounter = 2;
+    const appsState = {}; // id -> element
+
+    function formatClock(){
+      const d=new Date();
+      return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    }
+    document.getElementById('clock').textContent = formatClock();
+    setInterval(()=>document.getElementById('clock').textContent = formatClock(), 1000);
+
+    // Create window
+    function openApp(id,title,contentBuilder){
+      if(appsState[id]){focusWindow(appsState[id].win);return}
+      const node = template.content.firstElementChild.cloneNode(true);
+      const win = node;
+      win.style.left = Math.max(40, Math.random()*200) + 'px';
+      win.style.top = Math.max(40, Math.random()*100) + 'px';
+      win.style.zIndex = ++zIndexCounter;
+      win.querySelector('.title').textContent = title;
+      const content = win.querySelector('.content');
+      content.innerHTML = '';
+      contentBuilder(content, id);
+
+      windowsEl.appendChild(win);
+      makeDraggable(win);
+
+      // controls
+      win.querySelector('.close').onclick = ()=>{closeWindow(id)};
+      win.querySelector('.minimize').onclick = ()=>{minimizeWindow(id)};
+
+      // taskbar button
+      const tbtn = document.createElement('div');
+      tbtn.textContent = title;
+      tbtn.style.padding = '6px 10px';
+      tbtn.style.background = 'rgba(255,255,255,0.04)';
+      tbtn.style.borderRadius = '6px';
+      tbtn.style.cursor = 'pointer';
+      tbtn.onclick = ()=>{toggleMinimize(id)};
+      taskItems.appendChild(tbtn);
+
+      appsState[id] = {win, tbtn};
+      focusWindow(win);
+    }
+
+    function focusWindow(win){
+      win.style.zIndex = ++zIndexCounter;
+    }
+
+    function closeWindow(id){
+      const s = appsState[id]; if(!s) return;
+      s.win.remove(); s.tbtn.remove(); delete appsState[id];
+    }
+
+    function minimizeWindow(id){
+      const s = appsState[id]; if(!s) return; s.win.style.display='none';
+    }
+    function toggleMinimize(id){
+      const s = appsState[id]; if(!s) return; if(s.win.style.display==='none') s.win.style.display='flex', focusWindow(s.win); else s.win.style.display='none';
+    }
+
+    // Basic apps
+    function buildNotepad(container, id){
+      const ta = document.createElement('textarea');
+      ta.value = localStorage.getItem('miniOS-notes') || '';
+      container.appendChild(ta);
+      const save = document.createElement('button'); save.textContent='Desar';
+      save.style.marginTop='8px';
+      save.onclick = ()=>{localStorage.setItem('miniOS-notes', ta.value); alert('Desat localment (més endavant: Firebase)')}
+      container.appendChild(save);
+    }
+
+    function buildCalc(container){
+      const out = document.createElement('input'); out.readOnly=true; out.style.width='100%'; out.style.fontSize='20px'; out.style.marginBottom='8px'; container.appendChild(out);
+      const buttons = ['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+'];
+      const grid = document.createElement('div'); grid.style.display='grid'; grid.style.gridTemplateColumns='repeat(4,1fr)'; grid.style.gap='6px';
+      buttons.forEach(b=>{const btn=document.createElement('button');btn.textContent=b;btn.style.padding='10px';btn.onclick=()=>onBtn(b);grid.appendChild(btn)});
+      container.appendChild(grid);
+      let expr=''; function onBtn(c){if(c==='='){try{expr=String(eval(expr));out.value=expr}catch(e){out.value='ERR';expr=''}}else{expr += c; out.value = expr}}
+    }
+
+    function buildFiles(container){
+      const list = document.createElement('div');
+      const files = JSON.parse(localStorage.getItem('miniOS-files') || '[]');
+      function refresh(){list.innerHTML=''; (JSON.parse(localStorage.getItem('miniOS-files')||'[]')).forEach((f,i)=>{
+        const row=document.createElement('div'); row.style.display='flex'; row.style.justifyContent='space-between'; row.style.padding='6px 0';
+        row.innerHTML = `<div>${f.name}</div><div><button data-i=${i}>Obrir</button></div>`;
+        row.querySelector('button').onclick = ()=>{openApp('notepad-'+i, f.name, (cont)=>{const ta=document.createElement('textarea');ta.value=f.content;cont.appendChild(ta);});}
+        list.appendChild(row);
+      })}
+      refresh(); container.appendChild(list);
+      const nf = document.createElement('div'); nf.style.marginTop='8px';
+      nf.innerHTML = `<input placeholder="Nom" id="newname" style="width:60%" /><button id="savenow">Guardar com a fitxer</button>`;
+      container.appendChild(nf);
+      nf.querySelector('#savenow').onclick = ()=>{
+        const name = nf.querySelector('#newname').value || ('fitxer-'+Date.now());
+        const content = prompt('Text del fitxer:') || '';
+        const arr = JSON.parse(localStorage.getItem('miniOS-files')||'[]'); arr.push({name,content}); localStorage.setItem('miniOS-files', JSON.stringify(arr)); refresh();
+      }
+    }
+
+    // Icons double click
+    document.querySelectorAll('.icon').forEach(el=>{
+      el.addEventListener('dblclick', ()=>{
+        const app = el.dataset.app;
+        if(app==='notepad') openApp('notepad','Bloc de notes', buildNotepad);
+        if(app==='calc') openApp('calc','Calculadora', buildCalc);
+        if(app==='files') openApp('files','Arxius', buildFiles);
+      })
+    });
+
+    // Make draggable
+    function makeDraggable(el){
+      const handle = el.querySelector('.drag-handle') || el;
+      let isDown=false, startX, startY, origX, origY;
+      handle.addEventListener('mousedown', (e)=>{isDown=true; startX=e.clientX; startY=e.clientY; origX = parseFloat(el.style.left)||0; origY = parseFloat(el.style.top)||0; focusWindow(el);});
+      document.addEventListener('mousemove',(e)=>{if(!isDown) return; el.style.left = (origX + (e.clientX-startX)) + 'px'; el.style.top = (origY + (e.clientY-startY)) + 'px';});
+      document.addEventListener('mouseup', ()=>{isDown=false});
+
+      // focus on click
+      el.addEventListener('mousedown',(e)=>{focusWindow(el)});
+    }
+
+    // Start menu (simple)
+    document.getElementById('startBtn').addEventListener('click', ()=>{
+      alert('Menú d\'inici: doble click a una icona per obrir una app. Més funcions: puc afegir login i guardat en Firebase.')
+    });
+
+    // Allow opening apps by URL hash (useful for compartir)
+    if(location.hash){const id = location.hash.replace('#',''); if(id==='notepad') openApp('notepad','Bloc de notes', buildNotepad)}
+
+    // Touch support: tap icon once to open (since dblclick on touch is weird)
+    document.querySelectorAll('.icon').forEach(el=>{el.addEventListener('click', ()=>{if(window.innerWidth<800) el.dispatchEvent(new Event('dblclick'))})});
+
+    // Tips for saving to "nube" (placeholder):
+    console.log('Prototip carregat. Puc integrar Firebase/Supabase per fer login i guardar fitxers al núvol.')
+  </script>
+</body>
+</html>
